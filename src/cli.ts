@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Command } from "commander";
+import { createRequire } from "node:module";
 import { SkpkgError } from "./core/errors.js";
 import { resolveContext } from "./commands/context.js";
 import { runInit } from "./commands/init.js";
@@ -11,12 +12,15 @@ import { runSearch } from "./commands/search.js";
 import { runDoctor } from "./commands/doctor.js";
 import { runAudit } from "./commands/audit.js";
 
+const require = createRequire(import.meta.url);
+const { version: pkgVersion } = require("../package.json") as { version: string };
+
 const program = new Command();
 
 program
   .name("skpkg")
   .description("Package manager for AI agent skill packs — git-native registry, lockfile, conflict resolution")
-  .version("0.1.0");
+  .version(pkgVersion);
 
 program
   .command("init")
@@ -116,8 +120,4 @@ export async function main(argv: string[]): Promise<void> {
     }
     throw err;
   }
-}
-
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop() ?? "")) {
-  void main(process.argv);
 }
