@@ -1,61 +1,108 @@
-# skpkg
+<div align="center">
+
+# 📦 skpkg
 
 **Package manager for AI agent skill packs.**
 
+[![CI](https://github.com/limjonathan/skpkg/actions/workflows/ci.yml/badge.svg)](https://github.com/limjonathan/skpkg/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/skpkg.svg)](https://www.npmjs.com/package/skpkg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%E2%89%A520-brightgreen.svg)](package.json)
+[![Coverage](https://img.shields.io/badge/coverage-86%25-yellow.svg)](vitest.config.ts)
+
 `npm`-style workflows for [Agent Skills](https://agentskills.io/) (`SKILL.md`)
-across Claude Code, opencode, Codex, Cursor — and anything that reads
-`~/.agents/skills`. Git-native registry: **no server, no accounts, no infra.**
+across **Claude Code · opencode · Codex · Cursor · anything reading `~/.agents/skills`**
+
+Git-native registry — **no server. No accounts. No infra.**
 
 ```bash
-npx skpkg init                      # detect your agents, create skpkg.json
-npx skpkg add superpowers           # install a whole pack of skills
-npx skpkg audit                     # verify nothing was tampered with
+npx skpkg init            # detect your agents
+npx skpkg add superpowers # install a whole pack of skills
+npx skpkg audit           # verify nothing was tampered with
 ```
+
+</div>
+
+---
 
 ## Why
 
-Skill packs are exploding — but they're scattered git repos with no versioning,
-no dependency resolution when two packs ship conflicting skills, no update story,
-and no way to keep five different agents' skill directories in sync.
+Skill packs are exploding — but they live as scattered git repos with four
+unsolved problems:
 
-skpkg fixes all four:
+| Problem | skpkg's fix |
+|:---|:---|
+| 🔢 **No versioning** | semver ranges over git tags; exact commit pinned in `skpkg.lock` |
+| ⚔️ **Conflicting packs** | duplicate skill names **hard-error** at resolve time; explicit `overrides`, recorded in the lockfile |
+| 🔄 **No update story** | `add` re-resolves · `audit` flags drift & deprecations · `install` reproduces byte-for-byte |
+| 🧩 **Fragmented agents** | one lockfile drives every agent's skill directory |
 
-| Problem | Fix |
-|---|---|
-| No versioning | semver ranges over git tags; exact commit pinned in `skpkg.lock` |
-| Conflicting packs | duplicate skill names hard-error at resolve time; resolve via explicit `overrides`, recorded in the lockfile |
-| No update story | `add` re-resolves; `audit` flags drift/deprecation; `install` reproduces exactly |
-| Fragmented agents | one lockfile drives every agent target dir |
+## Install
+
+```bash
+# via npx (no install)
+npx skpkg --help
+
+# or globally
+npm install -g skpkg
+```
+
+Requires Node ≥ 20.
+
+## Quick start
+
+```bash
+$ skpkg init
+created skpkg.json (agents: claude-code, opencode)
+
+$ skpkg add superpowers
+warning: pack ships executable scripts in brainstorming/scripts/ — review before trusting
+installed brainstorming, dispatching-parallel-agents, executing-plans, …
+
+$ skpkg list
+superpowers@v6.3.0
+  brainstorming
+  dispatching-parallel-agents
+  …
+
+$ skpkg audit
+49 skill(s) verified, 0 finding(s)
+```
+
+Commit `skpkg.json` + `skpkg.lock`. Any machine, any time:
+
+```bash
+git clone <your-project> && cd <your-project>
+skpkg install          # byte-identical reproduction
+```
 
 ## Concepts
 
+```
+┌─────────────┐   resolves    ┌──────────────────┐  clones  ┌─────────────────┐
+│ skpkg.json  │ ────────────► │ skpkg-registry   │ ───────► │ pack git repos  │
+│ (manifest)  │               │ packs/*.json     │          │ (SKILL.md dirs) │
+└─────────────┘               └──────────────────┘          └─────────────────┘
+      │                              ▲                              │
+      │ writes                       │ advisories.json              │ sha256
+      ▼                              │                              ▼
+┌─────────────┐               ┌──────────────────┐          ┌─────────────────┐
+│ skpkg.lock  │               │     audit        │ ◄─────── │ ~/.agents/skills│
+│ (pinned)    │               │  (integrity)     │          │ + agent targets │
+└─────────────┘               └──────────────────┘          └─────────────────┘
+```
+
 - **Pack** — a git repo containing ≥1 skill directories (dirs with `SKILL.md`),
   optionally described by `skpkg.pack.json`
-- **Registry** — *this* is just a git repo of JSON index entries
-  ([see skpkg-registry](#registry)). Contribution = pull request.
-- **Manifest** — `skpkg.json`: which agents you target, which packs you depend on
+- **Registry** — *just a git repo* of JSON entries (`packs/<name>.json`);
+  contribution = pull request, like a Homebrew tap
+- **Manifest** — `skpkg.json`: agent targets + pack dependencies
 - **Lockfile** — `skpkg.lock`: resolved refs, commit SHAs, per-skill SHA256,
-  install targets, conflict resolutions. Commit both files.
+  install targets, conflict resolutions
 
-## CLI
+## Conflict resolution, done honestly
 
-```
-skpkg init [--agents claude-code,opencode,...]   # scaffold manifest (auto-detects agents)
-skpkg add <name>[@range] | <git-url>             # resolve → conflict-check → install → lock
-skpkg install                                    # reproduce exactly what the lockfile pins
-skpkg remove <pack>                              # drop pack + its exclusively-owned skills
-skpkg list [--json]                              # locked packs + skills
-skpkg search <query>                             # search the registry index
-skpkg info <pack>                                # exact entry details
-skpkg doctor                                     # inspect agent targets & project health
-skpkg audit                                      # advisories + integrity check (CI-friendly exit codes)
-```
-
-Exit codes: `0` ok · `1` user error / audit findings · `2` infra error (network, git).
-
-## Conflict resolution
-
-Two packs shipping a skill with the same name is an **error**, not silent
+Two packs shipping a skill with the same name is an **error**, never silent
 last-write-wins:
 
 ```
@@ -64,40 +111,65 @@ error: skill conflicts detected:
     fix: skpkg.json overrides -> { "tdd": { "exclude": ["pack-a"] } }
 ```
 
-Declare the winner once in `skpkg.json`; the resolution is recorded in
-`skpkg.lock` so every future `install` stays deterministic. skpkg also refuses
-to touch directories it didn't install (**unmanaged directory protection**) —
-your hand-cloned skills are never clobbered.
+Declare the winner once → the resolution is recorded in `skpkg.lock` → every
+future `install` stays deterministic.
+
+### Unmanaged directory protection 🛡️
+
+skpkg refuses to touch directories it didn't install:
+
+```
+error: refusing to overwrite unmanaged directory "~/.agents/skills/tdd"
+       — it was not installed by skpkg.
+```
+
+Your hand-cloned skills can never be clobbered.
 
 ## Agent targets
 
 | Agent | Global dir |
-|---|---|
+|:---|:---|
 | `claude-code` | `~/.claude/skills` |
 | `opencode` | `~/.opencode/skills` |
 | `codex` | `~/.codex/skills` |
 | `cursor` | `~/.cursor/skills` |
 | `shared` | `~/.agents/skills` |
 
-All paths overridable via env or config because conventions drift.
-Project-scoped installs write to `.<agent>/skills` under the manifest root.
+Auto-detected at `init`. All paths overridable — conventions drift.
+
+## CLI reference
+
+| Command | Description |
+|:---|:---|
+| `skpkg init [--agents a,b]` | scaffold manifest (auto-detects installed agents) |
+| `skpkg add <name>[@range] \| <git-url>` | resolve → conflict-check → install → lock |
+| `skpkg install` | reproduce exactly what the lockfile pins |
+| `skpkg remove <pack>` | drop pack + its exclusively-owned skills |
+| `skpkg list [--json]` | locked packs + skills |
+| `skpkg search <query>` | search the registry index |
+| `skpkg info <pack>` | exact entry details |
+| `skpkg doctor` | inspect agent targets & project health |
+| `skpkg audit` | integrity + advisories (CI-friendly exit codes) |
+
+Exit codes: `0` ok · `1` user error / findings · `2` infra error.
 
 ## Security model
 
-Skills are supply-chain artifacts. skpkg treats them accordingly:
+Skills are supply-chain artifacts. skpkg treats them that way:
 
-- SHA256 content hash per installed skill, recorded in the lockfile;
-  `audit` fails on drift
-- atomic installs via same-device staging + rename — no partial state
-- refuses unmanaged-directory overwrites without explicit adoption
-- warns when packs ship executable `scripts/` or sensitive-looking files
-- skills are **data**: skpkg never executes pack content
+- 🔐 **SHA256 content hash** per installed skill, recorded in the lockfile — `audit` fails on drift
+- ⚛️ **Atomic installs** — same-device staging + rename; no partial state ever
+- 🛡️ **Unmanaged-directory protection** — nothing gets clobbered silently
+- ⚠️ **Executable warnings** — packs shipping `scripts/` or sensitive files get flagged at install
+- 📄 **Skills are data** — skpkg never executes pack content
 
 ## Registry
 
-The default catalog lives in its own git repo (override with
-`SKPKG_REGISTRY_DIR` for local dev or `SKPKG_REGISTRY` for a custom remote).
-Entries look like:
+The default catalog lives in its own repo:
+[`limjonathan/skpkg-registry`](https://github.com/limjonathan/skpkg-registry).
+
+Entries are plain JSON — empty `versions[]` means skpkg discovers semver tags
+from the source repo itself:
 
 ```json
 {
@@ -109,24 +181,53 @@ Entries look like:
 }
 ```
 
-Empty `versions[]` = skpkg discovers semver tags from the source repo itself.
-To publish your pack: fork the registry, add `packs/<name>.json`, open a PR.
+**Publish your pack:** fork the registry → add `packs/<name>.json` → open a PR.
+CI validates the schema. Override locations with `SKPKG_REGISTRY_DIR`
+(local) or `SKPKG_REGISTRY` (custom remote).
 
 ## Development
 
 ```bash
+git clone https://github.com/limjonathan/skpkg && cd skpkg
 npm install
-npm test               # vitest, 80% coverage gate
-npm run test:coverage
-npm run typecheck      # tsc --noEmit
-npm run build          # dist/cli.js
-node dist/cli.js --help
+npm test               # vitest — 89 tests, real fixture git repos
+npm run test:coverage  # 80% gate enforced
+npm run typecheck
+npm run build && node dist/cli.js --help
 ```
 
-Layout: `src/core/` (manifest, lockfile, resolver, conflicts, installer),
-`src/sources/git.ts`, `src/registry/client.ts`, `src/commands/`,
-`src/cli.ts`. Tests: unit + integration against real fixture git repos.
+<details>
+<summary><strong>Project layout</strong></summary>
+
+```
+src/
+├── cli.ts                # commander wiring only
+├── commands/             # one file per command
+├── core/
+│   ├── manifest.ts       # skpkg.json schema (zod)
+│   ├── lockfile.ts       # skpkg.lock schema (zod)
+│   ├── pack.ts           # pack discovery (manifest or SKILL.md scan)
+│   ├── skillmd.ts        # frontmatter parser
+│   ├── resolver.ts       # semver + dep graph + tag discovery
+│   ├── conflicts.ts      # duplicate detection + override application
+│   ├── project.ts        # orchestration (add / install / resolve tree)
+│   ├── installer.ts      # atomic install, hashing, unmanaged guard
+│   ├── agents.ts         # target table + detection
+│   ├── audit.ts          # integrity findings
+│   └── remove.ts         # removal planning
+├── sources/git.ts        # clone/fetch/tag/SHA layer
+└── registry/client.ts    # catalog loading + search
+test/{unit,integration}/  # incl. E2E vs real fixture git repos
+```
+
+</details>
 
 ## License
 
-MIT
+[MIT](LICENSE) © skpkg contributors
+
+<div align="center">
+
+**⭐ Star the repo if skpkg tamed your skill sprawl**
+
+</div>
