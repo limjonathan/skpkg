@@ -3,7 +3,12 @@
 All notable changes are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/), semver versioning.
 
-## [0.1.0] - 2026-08-22
+## [0.1.0] - 2026-08-22 (npm: @limjonathan/skpkg)
+
+### Changed
+- Published to npm as scoped `@limjonathan/skpkg` — unscoped `skpkg` was
+  rejected by npm's typosquatting protection (similar to existing `sk_pkg`).
+  The installed **binary is still `skpkg`**; only npm coordinates are scoped.
 
 ### Added
 - Core data model: `skpkg.json` manifest (zod-validated, agent targets, dep

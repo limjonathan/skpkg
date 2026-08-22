@@ -5,7 +5,7 @@
 **Package manager for AI agent skill packs.**
 
 [![CI](https://github.com/limjonathan/skpkg/actions/workflows/ci.yml/badge.svg)](https://github.com/limjonathan/skpkg/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/skpkg.svg)](https://www.npmjs.com/package/skpkg)
+[![npm](https://img.shields.io/npm/v/@limjonathan/skpkg.svg)](https://www.npmjs.com/package/@limjonathan/skpkg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-brightgreen.svg)](package.json)
 [![Coverage](https://img.shields.io/badge/coverage-86%25-yellow.svg)](vitest.config.ts)
@@ -41,10 +41,10 @@ unsolved problems:
 
 ```bash
 # via npx (no install)
-npx skpkg --help
+npx @limjonathan/skpkg --help
 
-# or globally
-npm install -g skpkg
+# or globally — installs the `skpkg` command
+npm install -g @limjonathan/skpkg
 ```
 
 Requires Node ≥ 20.
@@ -54,7 +54,11 @@ Requires Node ≥ 20.
 ```bash
 $ skpkg init
 created skpkg.json (agents: claude-code, opencode)
+```
 
+*(all examples below assume the global `skpkg` command)*
+
+```bash
 $ skpkg add superpowers
 warning: pack ships executable scripts in brainstorming/scripts/ — review before trusting
 installed brainstorming, dispatching-parallel-agents, executing-plans, …
