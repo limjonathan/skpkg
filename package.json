@@ -29,6 +29,15 @@
     "skills"
   ],
   "license": "MIT",
+  "author": "limjonathan",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/limjonathan/skpkg.git"
+  },
+  "homepage": "https://github.com/limjonathan/skpkg#readme",
+  "bugs": {
+    "url": "https://github.com/limjonathan/skpkg/issues"
+  },
   "engines": {
     "node": ">=20"
   },
