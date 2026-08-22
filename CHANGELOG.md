@@ -3,6 +3,15 @@
 All notable changes are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/), semver versioning.
 
+## [0.1.1] - 2026-08-22
+
+### Fixed
+- **Installed binary was silently inert**: `dist/cli.js` gated execution on an
+  argv-basename comparison that never matched through npm's `.bin` symlink.
+  Replaced with dedicated `dist/bin.js` entrypoint (shebang + unconditional
+  `main()`); `cli.js` now only exports `main`.
+- `--version` hardcoded 0.1.0; now reads from package.json via `createRequire`.
+
 ## [0.1.0] - 2026-08-22 (npm: @limjonathan/skpkg)
 
 ### Changed
