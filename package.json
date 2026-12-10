@@ -1,6 +1,6 @@
 {
   "name": "@limjonathan/skpkg",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Package manager for AI agent skill packs — git-native registry, lockfile, conflict resolution across Claude Code, opencode, Codex and Cursor",
   "type": "module",
   "main": "./dist/cli.js",

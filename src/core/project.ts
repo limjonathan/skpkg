@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { maxSatisfying, rcompare, valid } from "semver";
+import { maxSatisfying, satisfies } from "semver";
 import { ConflictError, SkpkgUserError } from "./errors.js";
 import { detectSkillConflicts, type SkillRef } from "./conflicts.js";
 import {
@@ -12,12 +12,13 @@ import {
   type NormalizedDependency,
   type SkpkgManifest
 } from "./manifest.js";
-import { LOCKFILE_FILE, parseLockfile, writeLockfile, type Lockfile, type LockPack } from "./lockfile.js";
+import { LOCKFILE_FILE, lockedVersion, parseLockfile, writeLockfile, type Lockfile, type LockPack } from "./lockfile.js";
 import { installSkillDir, hashSkillDir, validateInstallable, validateSkillName } from "./installer.js";
 import { discoverPack, type DiscoveredPack } from "./pack.js";
 import { resolveAgentTargets } from "./agents.js";
-import { fetchPack, listTags } from "../sources/git.js";
+import { fetchPack } from "../sources/git.js";
 import { getEntry, loadRegistryFromDir, type IndexEntry } from "../registry/client.js";
+import { availableVersions } from "./versions.js";
 
 export { ConflictError as ConflictErrorClass };
 
@@ -35,15 +36,17 @@ interface ResolvedEntry {
   commit?: string;
   source: "registry-range" | "git-ref";
   version?: string;
+  path: string;
   pack: DiscoveredPack;
 }
 
-async function loadRegistry(ctx: ProjectCtx): Promise<{ packs: IndexEntry[] }> {
+
+export async function loadRegistry(ctx: ProjectCtx): Promise<{ packs: IndexEntry[] }> {
   if (ctx.registryDirOverride) {
     return loadRegistryFromDir(ctx.registryDirOverride);
   }
   const configUrl =
-    process.env.SKPKG_REGISTRY ?? "https://github.com/skpkg/skpkg-registry.git";
+    process.env.SKPKG_REGISTRY ?? "https://github.com/limjonathan/skpkg-registry.git";
   const { dir } = await fetchPack({ repoUrl: configUrl }, join(ctx.cacheDir, "registry"));
   return loadRegistryFromDir(dir);
 }
@@ -74,26 +77,43 @@ function deriveKey(repoPart: string): string {
   return slug;
 }
 
-async function resolvePackTree(
+type ResolveRequest = { key: string; dep: NormalizedDependency; requestedBy?: string };
+
+export type { ResolveRequest };
+
+export async function resolvePackTree(
   ctx: ProjectCtx,
-  roots: Array<{ key: string; dep: NormalizedDependency }>
+  roots: ResolveRequest[]
 ): Promise<Map<string, ResolvedEntry>> {
   const registry = await loadRegistry(ctx);
   const resolved = new Map<string, ResolvedEntry>();
-  const queue = [...roots];
+  const queue: ResolveRequest[] = [...roots];
 
   while (queue.length > 0) {
     const item = queue.shift()!;
-    if (resolved.has(item.key)) continue;
+
+    if (resolved.has(item.key)) {
+      const existing = resolved.get(item.key)!;
+      if (item.dep.kind === "range" && existing.version) {
+        if (!satisfies(existing.version, item.dep.range)) {
+          throw new ConflictError(
+            `version conflict for pack "${item.key}": resolved ${existing.version} does not satisfy "${item.dep.range}" required by ${item.requestedBy ?? "<transitive>"}`
+          );
+        }
+      }
+      continue;
+    }
 
     let repoUrl: string;
     let ref: string | undefined;
     let source: ResolvedEntry["source"];
     let version: string | undefined;
+    let subPath = ".";
 
     if (item.dep.kind === "git") {
       repoUrl = item.dep.repoUrl;
       ref = item.dep.ref;
+      subPath = item.dep.path;
       source = "git-ref";
     } else {
       const entry = getEntry(registry.packs, item.key);
@@ -102,14 +122,7 @@ async function resolvePackTree(
           `pack "${item.key}" not found in registry — install directly by git url, or run \`skpkg publish-info\` to add it`
         );
       }
-      let versions = entry.versions;
-      if (versions.length === 0) {
-        const tags = await listTags(entry.source);
-        versions = tags
-          .map((tag) => ({ version: tag.replace(/^v/, ""), ref: tag }))
-          .filter((v) => valid(v.version));
-        versions.sort((a, b) => rcompare(a.version, b.version));
-      }
+      const versions = await availableVersions(entry);
       const best = maxSatisfying(
         versions.map((v) => v.version),
         item.dep.range
@@ -127,7 +140,7 @@ async function resolvePackTree(
     }
 
     const fetched = await fetchPack({ repoUrl, ref }, join(ctx.cacheDir, "sources"));
-    const checkoutDir = item.dep.kind === "git" && item.dep.path !== "." ? join(fetched.dir, item.dep.path) : fetched.dir;
+    const checkoutDir = subPath !== "." ? join(fetched.dir, subPath) : fetched.dir;
     const pack = await discoverPack(checkoutDir, item.key);
 
     resolved.set(item.key, {
@@ -137,13 +150,16 @@ async function resolvePackTree(
       commit: fetched.commit,
       source,
       version,
+      path: subPath,
       pack
     });
 
     for (const [depName, depRange] of Object.entries(pack.dependencies)) {
-      if (!resolved.has(depName)) {
-        queue.push({ key: depName, dep: { kind: "range", range: depRange } });
-      }
+      queue.push({
+        key: depName,
+        dep: { kind: "range", range: depRange },
+        requestedBy: `${item.key}@${version ?? ref ?? "HEAD"}`
+      });
     }
   }
 
@@ -177,7 +193,9 @@ function applyOverridesToManifest(unresolved: ReturnType<typeof detectSkillConfl
   throw new ConflictError(`skill conflicts detected:\n${lines.join("\n")}`);
 }
 
-async function installResolved(
+export type { ResolvedEntry };
+
+export async function installResolved(
   ctx: ProjectCtx,
   resolvedEntries: Map<string, ResolvedEntry>,
   manifest: SkpkgManifest,
@@ -229,6 +247,24 @@ async function installResolved(
 
   for (const [packName, entry] of resolvedEntries) {
     const surviving = survivingByPack.get(packName) ?? new Set<string>();
+    const skillNames = entry.pack.skills.filter((s) => surviving.has(s.name)).map((s) => s.name);
+
+    const exclusions = report.appliedExcludes
+      .filter((ex) => surviving.has(ex.skillName))
+      .map((ex) => ({ skillName: ex.skillName, excludedPack: ex.excludedPack }));
+
+    const prev = existingLock?.packs[packName];
+    const reusable =
+      prev !== undefined &&
+      (prev.commit ?? prev.ref ?? "") === (entry.commit ?? entry.ref ?? "") &&
+      prev.skills.map((s) => s.name).sort().join("\u0000") === [...skillNames].sort().join("\u0000") &&
+      prev.skills.every((s) => s.installedTo.every((dir) => existsSync(dir)));
+
+    if (reusable) {
+      merged[packName] = { ...prev, exclusions };
+      continue;
+    }
+
     const lockSkills = [];
     for (const skill of entry.pack.skills.filter((s) => surviving.has(s.name))) {
       validateSkillName(skill.name);
@@ -245,15 +281,13 @@ async function installResolved(
       lockSkills.push({ name: skill.name, hash: await hashSkillDir(skill.dir), installedTo });
     }
 
-    const exclusions = report.appliedExcludes
-      .filter((ex) => surviving.has(ex.skillName))
-      .map((ex) => ({ skillName: ex.skillName, excludedPack: ex.excludedPack }));
-
     if (lockSkills.length > 0) {
       merged[packName] = {
         resolved: entry.repoUrl,
         ...(entry.ref ? { ref: entry.ref } : {}),
         ...(entry.commit ? { commit: entry.commit } : {}),
+        ...(entry.version ? { version: entry.version } : {}),
+        ...(entry.path !== "." ? { path: entry.path } : {}),
         source: entry.source,
         skills: lockSkills,
         exclusions
@@ -288,7 +322,19 @@ export async function addPack(args: ProjectCtx & { spec: string }): Promise<AddR
   const existingLock = readLockIfExists(args.projectDir);
 
   const { key, dep } = specToDependency(args.spec);
-  const resolvedEntries = await resolvePackTree(args, [{ key, dep }]);
+
+  const roots: ResolveRequest[] = Object.entries(manifest.dependencies)
+    .filter(([name]) => name !== key)
+    .map(([name, existing]) => {
+      const prev = existingLock?.packs[name];
+      const pinned = prev ? lockedVersion(prev) : undefined;
+      const dep: NormalizedDependency =
+        pinned && existing.kind === "range" ? { kind: "range", range: pinned } : existing;
+      return { key: name, dep, requestedBy: "<manifest>" };
+    });
+  roots.push({ key, dep, requestedBy: "<cli>" });
+
+  const resolvedEntries = await resolvePackTree(args, roots);
   const mergedPacks = await installResolved(args, resolvedEntries, manifest, existingLock);
 
   const updatedDeps: Record<string, NormalizedDependency> = { ...manifest.dependencies };
@@ -325,13 +371,16 @@ export async function installFromLockfile(args: ProjectCtx): Promise<AddResult> 
 
   for (const [packName, lp] of Object.entries(lockfile.packs)) {
     const fetched = await fetchPack({ repoUrl: lp.resolved, ref: lp.commit ?? lp.ref }, join(args.cacheDir, "sources"));
-    const pack = await discoverPack(fetched.dir, packName);
+    const checkoutDir = lp.path && lp.path !== "." ? join(fetched.dir, lp.path) : fetched.dir;
+    const pack = await discoverPack(checkoutDir, packName);
     resolvedEntries.set(packName, {
       packName,
       repoUrl: lp.resolved,
       ref: lp.ref,
       commit: lp.commit ?? fetched.commit,
       source: lp.source,
+      version: lp.version,
+      path: lp.path ?? ".",
       pack
     });
   }
@@ -345,7 +394,7 @@ export async function installFromLockfile(args: ProjectCtx): Promise<AddResult> 
   return { installedSkills: installedSkills.sort(), warnings: [] };
 }
 
-function readLockIfExists(projectDir: string): Lockfile | null {
+export function readLockIfExists(projectDir: string): Lockfile | null {
   const p = join(projectDir, LOCKFILE_FILE);
   if (!existsSync(p)) return null;
   try {

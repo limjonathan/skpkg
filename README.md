@@ -34,7 +34,7 @@ unsolved problems:
 |:---|:---|
 | 🔢 **No versioning** | semver ranges over git tags; exact commit pinned in `skpkg.lock` |
 | ⚔️ **Conflicting packs** | duplicate skill names **hard-error** at resolve time; explicit `overrides`, recorded in the lockfile |
-| 🔄 **No update story** | `add` re-resolves · `audit` flags drift & deprecations · `install` reproduces byte-for-byte |
+| 🔄 **No update story** | `add` re-resolves · `outdated` shows drift · `update` moves safely · `install` reproduces byte-for-byte |
 | 🧩 **Fragmented agents** | one lockfile drives every agent's skill directory |
 
 ## Install
@@ -148,6 +148,8 @@ Auto-detected at `init`. All paths overridable — conventions drift.
 | `skpkg init [--agents a,b]` | scaffold manifest (auto-detects installed agents) |
 | `skpkg add <name>[@range] \| <git-url>` | resolve → conflict-check → install → lock |
 | `skpkg install` | reproduce exactly what the lockfile pins |
+| `skpkg update [packs...] [--latest]` | move packs forward; `--latest` crosses manifest ranges |
+| `skpkg outdated [--json]` | show packs with newer versions available |
 | `skpkg remove <pack>` | drop pack + its exclusively-owned skills |
 | `skpkg list [--json]` | locked packs + skills |
 | `skpkg search <query>` | search the registry index |
@@ -156,6 +158,30 @@ Auto-detected at `init`. All paths overridable — conventions drift.
 | `skpkg audit` | integrity + advisories (CI-friendly exit codes) |
 
 Exit codes: `0` ok · `1` user error / findings · `2` infra error.
+
+## Staying current
+
+```bash
+$ skpkg outdated
+PACK               CURRENT  LATEST  STATUS
+mattpocock-skills  1.2.3    1.3.2   outdated
+superpowers        6.3.0    7.0.2   outdated (compatible: 6.4.2)
+```
+
+`outdated` separates **latest** from **latest compatible** so a major bump
+never surprises you. It exits `1` when anything is behind — drop it in CI.
+
+```bash
+$ skpkg update superpowers        # respects ^6.3.0 → lands on 6.4.2
+superpowers: 6.3.0 -> 6.4.2
+
+$ skpkg update superpowers --latest   # rewrites the range to ^7.0.2
+```
+
+A scoped update **pins everything else**: other packs stay on their locked
+version instead of drifting along. Packs whose resolved commit and skill set
+are unchanged are not reinstalled at all — so `update` is cheap and
+`skpkg.lock` diffs stay small.
 
 ## Security model
 
@@ -212,9 +238,10 @@ src/
 │   ├── lockfile.ts       # skpkg.lock schema (zod)
 │   ├── pack.ts           # pack discovery (manifest or SKILL.md scan)
 │   ├── skillmd.ts        # frontmatter parser
-│   ├── resolver.ts       # semver + dep graph + tag discovery
-│   ├── conflicts.ts      # duplicate detection + override application
 │   ├── project.ts        # orchestration (add / install / resolve tree)
+│   ├── upgrade.ts        # outdated + update
+│   ├── versions.ts       # version discovery (curated or git tags)
+│   ├── conflicts.ts      # duplicate detection + override application
 │   ├── installer.ts      # atomic install, hashing, unmanaged guard
 │   ├── agents.ts         # target table + detection
 │   ├── audit.ts          # integrity findings

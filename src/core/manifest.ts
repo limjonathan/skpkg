@@ -3,15 +3,19 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { validRange } from "semver";
 import { z } from "zod";
 import { SkpkgUserError } from "./errors.js";
-
 export const AGENT_NAMES = ["claude-code", "opencode", "codex", "cursor", "shared"] as const;
 export type AgentName = (typeof AGENT_NAMES)[number];
 
 const gitUrl = z
   .string()
-  .refine((u) => u.startsWith("https://") || u.startsWith("git@") || u.startsWith("ssh://"), {
-    message: "must be an https or ssh git URL"
-  });
+  .refine(
+    (u) =>
+      u.startsWith("https://") ||
+      u.startsWith("git@") ||
+      u.startsWith("ssh://") ||
+      (u.startsWith("/") && existsSync(u)),
+    { message: "must be an https/ssh git URL or an existing local repo path" }
+  );
 
 const dependencyObject = z.object({
   git: gitUrl,

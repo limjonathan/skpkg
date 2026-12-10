@@ -11,12 +11,13 @@ src/
   commands/           # one file per CLI command (context.ts shared helper)
   core/
     manifest.ts       # skpkg.json schema + read/write (zod)
-    lockfile.ts       # skpkg.lock schema + read/write (zod)
+    lockfile.ts       # skpkg.lock schema + read/write (zod), lockedVersion()
     pack.ts           # pack discovery: skpkg.pack.json or **/SKILL.md scan
     skillmd.ts        # SKILL.md frontmatter parser
-    resolver.ts       # semver ranges, dep graph, conflict engine
-    conflicts.ts      # duplicate-name detection + override application
     project.ts        # orchestration: resolvePackTree, addPack, installFromLockfile
+    upgrade.ts        # findOutdated, updatePacks
+    versions.ts       # availableVersions (curated versions[] or git tags)
+    conflicts.ts      # duplicate-name detection + override application
     installer.ts      # atomic copy, sha256 hashing, unmanaged-dir guard
     agents.ts         # agent target table + machine detection
     audit.ts          # integrity findings vs locked hashes
@@ -54,7 +55,12 @@ npm run typecheck      # tsc --noEmit
   Contribution = PR. Client caches clones under ~/.cache/skpkg/ keyed by URL hash.
 - **Conflicts**: duplicate skill names across packs = hard error unless resolved via
   `overrides` in skpkg.json. Resolution recorded in lockfile; loser packs get scrubbed.
-- Lockfile records: pack → commit SHA, ref, per-skill sha256, installedTo paths, exclusions.
+- Lockfile records: pack → commit SHA, ref, version, optional subpath, per-skill
+  sha256, installedTo paths, exclusions.
+- **Scoped resolution pins non-targets**: `add` and `update <one>` pin every other
+  pack to its locked version, so unrelated packs never drift.
+- **No-churn install**: a pack is skipped when resolved commit, surviving skill set,
+  and on-disk dirs all match. `install` still reinstalls after manual deletion.
 - Agent targets are all overridable because conventions drift:
   claude-code ~/.claude/skills · opencode ~/.opencode/skills · codex ~/.codex/skills ·
   cursor ~/.cursor/skills · shared ~/.agents/skills.
@@ -77,7 +83,5 @@ Before deep multi-file work: regenerate indexes if stale.
 
 ```bash
 npx repomix . --output repomix-output.xml
-graphify update . --no-cluster
 ```
 
-Use `repomix-output.xml` / graphify queries instead of file-by-file reads.

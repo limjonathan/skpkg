@@ -11,6 +11,8 @@ import { runList } from "./commands/list.js";
 import { runSearch } from "./commands/search.js";
 import { runDoctor } from "./commands/doctor.js";
 import { runAudit } from "./commands/audit.js";
+import { runOutdated } from "./commands/outdated.js";
+import { runUpdate } from "./commands/update.js";
 
 const require = createRequire(import.meta.url);
 const { version: pkgVersion } = require("../package.json") as { version: string };
@@ -90,6 +92,26 @@ program
   .action(async (pack: string) => {
     const ctx = await resolveContext(process.cwd());
     await runSearch(ctx, pack, { exact: true });
+  });
+
+program
+  .command("outdated")
+  .description("list packs with newer versions available")
+  .option("--json", "machine-readable output")
+  .action(async (opts: { json?: boolean }) => {
+    const ctx = await resolveContext(process.cwd());
+    const exitCode = await runOutdated(ctx, opts.json === true);
+    if (exitCode !== 0) process.exitCode = exitCode;
+  });
+
+program
+  .command("update")
+  .description("move packs forward; with no args, updates all dependencies")
+  .argument("[packs...]")
+  .option("--latest", "ignore the manifest range and jump to the newest version")
+  .action(async (packs: string[], opts: { latest?: boolean }) => {
+    const ctx = await resolveContext(process.cwd());
+    await runUpdate(ctx, packs, { latest: opts.latest === true });
   });
 
 program

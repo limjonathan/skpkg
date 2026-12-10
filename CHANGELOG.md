@@ -3,6 +3,47 @@
 All notable changes are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/), semver versioning.
 
+## [0.2.0] - 2026-08-22
+
+### Added
+- **`skpkg outdated`** — compares every locked pack against registry versions,
+  distinguishing *latest* from *latest compatible with your manifest range*.
+  Handles pinned git refs (`pinned`) and unregistered packs (`unknown`) as
+  distinct states. `--json` for tooling; exits `1` when anything is behind.
+- **`skpkg update [packs...] [--latest]`** — moves packs forward. Without args
+  updates every dependency; with names, only those. `--latest` ignores the
+  manifest range and rewrites it to `^<newest>`, crossing majors deliberately.
+- Scoped updates **pin non-target packs** to their locked version so unrelated
+  packs never drift during `update <one-pack>` or `add <new-pack>`.
+- Unchanged packs are **not reinstalled**: install is skipped when the resolved
+  commit, surviving skill set, and on-disk directories all match.
+- `core/versions.ts` — shared version discovery (curated `versions[]` or
+  auto-discovered git tags), now used by both resolution and `outdated`.
+- Lockfile records `version` and `path` per pack.
+
+### Fixed
+- **Subpath packs round-trip**: `installFromLockfile` ignored a pack's `path`,
+  so a dependency declared as `{ git, path: "skills/x" }` could not be
+  reinstalled. `path` is now persisted and honoured.
+- **Transitive range conflicts were silently ignored**: if two packs required
+  incompatible versions of a shared dependency, whichever resolved first won
+  with no warning. Now raises `ConflictError` naming the requester.
+- **`install` skipped work after manual deletion**: the no-churn check only
+  compared lockfile metadata, so deleting a skill directory then running
+  `install` did nothing. It now also verifies the installed dirs exist.
+- **Default registry URL** pointed at the nonexistent `skpkg/skpkg-registry`;
+  now `limjonathan/skpkg-registry`, so `outdated`/`search` work with no env var.
+- Manifest git URLs accept existing absolute local paths (matches what the git
+  source layer already allowed, and makes air-gapped installs possible).
+- `outdated` table columns size to content instead of fixed widths.
+
+### Removed
+- `core/resolver.ts` and its tests — a second, unused resolver implementation
+  whose eager model (deps known before checkout) did not match reality, since a
+  pack's dependencies are only discoverable after checkout. The one capability
+  it had that mattered (cross-dependent constraint verification) is now in
+  `resolvePackTree`.
+
 ## [0.1.1] - 2026-08-22
 
 ### Fixed
@@ -59,3 +100,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), semver versioning.
   `~/.agents/skills`; tamper-detect → reinstall round-trip verified live.
 - 16 pre-existing hand-cloned skills moved to
   `~/.agents/skills-pre-skpkg-backup-2026-08-22/` before adoption.
+
+## 2026-10-20 — Removed obsolete graphify workflow
+
+- Removed references to the purged graphify tooling; repomix and normal code navigation remain.

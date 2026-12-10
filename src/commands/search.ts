@@ -11,7 +11,7 @@ export async function runSearch(
   const registryDir =
     ctx.registryDirOverride ??
     (await fetchPack(
-      { repoUrl: process.env.SKPKG_REGISTRY ?? "https://github.com/skpkg/skpkg-registry.git" },
+      { repoUrl: process.env.SKPKG_REGISTRY ?? "https://github.com/limjonathan/skpkg-registry.git" },
       join(ctx.cacheDir, "registry")
     )).dir;
 
