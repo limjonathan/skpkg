@@ -73,7 +73,7 @@ npm run typecheck      # tsc --noEmit
 ## Dogfood state (this machine)
 
 - Personal project: `~/Projects/system/skillpacks` → manages `~/.agents/skills`
-  (superpowers v6.3.0, mattpocock-skills v1.2.3 — 49 skills).
+  (superpowers v6.4.2, mattpocock-skills v1.2.3 — 50 skills).
 - Registry: `~/Projects/skills/skpkg-registry` (git repo, PR-contributed).
 - Pre-skpkg backups live in `~/.agents/skills-pre-skpkg-backup-2026-08-22/`.
 
