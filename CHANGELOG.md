@@ -43,6 +43,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/), semver versioning.
 - README referenced the unscoped `npx skpkg`, which 404s on npm; corrected to
   `npx @limjonathan/skpkg`, along with stale test counts, skill counts and
   `dist/cli.js` paths.
+- **CI matrix** now covers Node 20/22/24 on Linux plus one macOS job. The old
+  two-macOS matrix spent 15 minutes queueing and then failed to acquire an arm64
+  runner, turning a green build red for infrastructure reasons. The
+  deprecated Node-20 action runtime warning is also avoided.
 - **Subpath packs round-trip**: `installFromLockfile` ignored a pack's `path`,
   so a dependency declared as `{ git, path: "skills/x" }` could not be
   reinstalled. `path` is now persisted and honoured.

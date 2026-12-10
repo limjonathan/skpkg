@@ -8,7 +8,7 @@
 [![npm](https://img.shields.io/npm/v/@limjonathan/skpkg.svg)](https://www.npmjs.com/package/@limjonathan/skpkg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-brightgreen.svg)](package.json)
-[![Coverage](https://img.shields.io/badge/coverage-86%25-yellow.svg)](vitest.config.ts)
+[![Coverage](https://img.shields.io/badge/coverage-87%25-yellow.svg)](vitest.config.ts)
 
 `npm`-style workflows for [Agent Skills](https://agentskills.io/) (`SKILL.md`)
 across **Claude Code · opencode · Codex · Cursor · anything reading `~/.agents/skills`**
