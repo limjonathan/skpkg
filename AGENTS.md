@@ -64,6 +64,12 @@ npm run typecheck      # tsc --noEmit
 - Agent targets are all overridable because conventions drift:
   claude-code ~/.claude/skills · opencode ~/.opencode/skills · codex ~/.codex/skills ·
   cursor ~/.cursor/skills · shared ~/.agents/skills.
+- **Only `src/bin.ts` is executable.** `src/cli.ts` exports `main()` and must not
+  self-execute — importing it must be side-effect free. `bin.ts` also owns the
+  `EPIPE` guard so `skpkg ... | head` exits quietly instead of crashing.
+- **Advisories** (`advisories.json` in the registry) are read by `audit` from the
+  registry *cache* via `cachedRegistryDir()`, never over the network, so `audit`
+  works offline. `resolveRegistryDir()` is the fetching counterpart.
 - Never execute pack content; skills are data. Warn when packs ship executable scripts/.
 - **Unmanaged directory protection**: install refuses to overwrite dirs not recorded in
   the lockfile; pre-flight validates ALL skills before ANY copy (all-or-nothing runs).

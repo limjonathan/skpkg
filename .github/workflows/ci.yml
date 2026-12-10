@@ -24,4 +24,6 @@ jobs:
       - name: build smoke
         run: |
           npm run build
-          node dist/cli.js --version
+          test "$(node dist/bin.js --version)" = "$(node -p "require('./package.json').version")"
+          node dist/bin.js --help | grep -q "Usage: skpkg"
+          node dist/bin.js list | head -1 || true

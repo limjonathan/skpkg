@@ -55,6 +55,11 @@ async function cloneTo(cacheDir: string, repoUrl: string): Promise<string> {
   return dest;
 }
 
+export function cachedPackDir(cacheDir: string, repoUrl: string): string | null {
+  const dest = join(cacheDir, cacheKey(repoUrl));
+  return existsSync(join(dest, ".git")) ? dest : null;
+}
+
 export async function fetchPack(
   source: { repoUrl: string; ref?: string },
   cacheDir: string

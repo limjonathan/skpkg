@@ -142,6 +142,33 @@ describe("command layer end-to-end", () => {
     await runDoctor(await ctx());
   });
 
+  it("audit reports registry advisories for locked packs", async () => {
+    const advisoryPath = join(registryDir, "advisories.json");
+    await writeFile(
+      advisoryPath,
+      JSON.stringify([{ pack: "tools", version: "1.0.0", reason: "test advisory" }])
+    );
+
+    const chunks: string[] = [];
+    const original = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      chunks.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+
+    let code: number;
+    try {
+      const { runAudit } = await import("../../src/commands/audit.js");
+      code = await runAudit(await ctx());
+    } finally {
+      process.stdout.write = original;
+      await writeFile(advisoryPath, "[]");
+    }
+
+    expect(code).toBe(1);
+    expect(chunks.join("")).toContain("! advisory: tools — test advisory");
+  });
+
   it("audit passes on pristine install", async () => {
     const { runAudit } = await import("../../src/commands/audit.js");
     const code = await runAudit(await ctx());

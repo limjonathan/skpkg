@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LOCKFILE_FILE, parseLockfile, type Lockfile } from "../core/lockfile.js";
+import { LOCKFILE_FILE, lockedVersion, parseLockfile, type Lockfile, type LockPack } from "../core/lockfile.js";
 import { auditIntegrity, type AuditSkill } from "../core/audit.js";
-import { loadRegistryFromDir, type IndexVersion } from "../registry/client.js";
+import { readAdvisories, type Advisory } from "../registry/client.js";
+import { cachedRegistryDir } from "../core/project.js";
 import type { CliContext } from "./context.js";
 
 export async function runAudit(ctx: CliContext): Promise<number> {
@@ -40,25 +41,27 @@ export async function runAudit(ctx: CliContext): Promise<number> {
 }
 
 async function checkAdvisories(ctx: CliContext, lock: Lockfile): Promise<string[]> {
-  if (!ctx.registryDirOverride || !existsSync(join(ctx.registryDirOverride, "advisories.json"))) {
-    return [];
+  const registryDir = cachedRegistryDir(ctx);
+  if (!registryDir) return [];
+
+  let advisories: Advisory[];
+  try {
+    advisories = await readAdvisories(registryDir);
+  } catch (err) {
+    return [`! could not read registry advisories — ${(err as Error).message}`];
   }
-  const registry = await loadRegistryFromDir(ctx.registryDirOverride);
-  void registry;
-  const advisories = JSON.parse(
-    readFileSync(join(ctx.registryDirOverride, "advisories.json"), "utf8")
-  ) as Array<{ pack: string; version?: string; reason: string }>;
 
   const out: string[] = [];
   for (const advisory of advisories) {
     const lp = lock.packs[advisory.pack];
     if (!lp) continue;
-    if (advisory.version === undefined || advisory.version === lp.ref) {
+    if (advisory.version === undefined || matchesVersion(lp, advisory.version)) {
       out.push(`! advisory: ${advisory.pack} — ${advisory.reason}`);
     }
   }
-
-  const deprecations = new Map<string, IndexVersion>();
-  void deprecations;
   return out;
+}
+
+function matchesVersion(lp: LockPack, version: string): boolean {
+  return version === lp.version || version === lp.ref || version === `v${lockedVersion(lp) ?? ""}`;
 }

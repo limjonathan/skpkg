@@ -1,5 +1,6 @@
 node_modules/
 dist/
+coverage/
 repomix-output.xml
 graphify-out/
 *.log

@@ -16,9 +16,9 @@ across **Claude Code · opencode · Codex · Cursor · anything reading `~/.agen
 Git-native registry — **no server. No accounts. No infra.**
 
 ```bash
-npx skpkg init            # detect your agents
-npx skpkg add superpowers # install a whole pack of skills
-npx skpkg audit           # verify nothing was tampered with
+npx @limjonathan/skpkg init            # detect your agents
+npx @limjonathan/skpkg add superpowers # install a whole pack of skills
+npx @limjonathan/skpkg audit           # verify nothing was tampered with
 ```
 
 </div>
@@ -64,13 +64,14 @@ warning: pack ships executable scripts in brainstorming/scripts/ — review befo
 installed brainstorming, dispatching-parallel-agents, executing-plans, …
 
 $ skpkg list
-superpowers@v6.3.0
+superpowers@v7.0.2
   brainstorming
+  diagnosing-superpowers
   dispatching-parallel-agents
   …
 
 $ skpkg audit
-49 skill(s) verified, 0 finding(s)
+15 skill(s) verified, 0 finding(s)
 ```
 
 Commit `skpkg.json` + `skpkg.lock`. Any machine, any time:
@@ -155,7 +156,7 @@ Auto-detected at `init`. All paths overridable — conventions drift.
 | `skpkg search <query>` | search the registry index |
 | `skpkg info <pack>` | exact entry details |
 | `skpkg doctor` | inspect agent targets & project health |
-| `skpkg audit` | integrity + advisories (CI-friendly exit codes) |
+| `skpkg audit` | integrity + registry advisories (offline, CI-friendly exit codes) |
 
 Exit codes: `0` ok · `1` user error / findings · `2` infra error.
 
@@ -188,6 +189,7 @@ are unchanged are not reinstalled at all — so `update` is cheap and
 Skills are supply-chain artifacts. skpkg treats them that way:
 
 - 🔐 **SHA256 content hash** per installed skill, recorded in the lockfile — `audit` fails on drift
+- 📢 **Registry advisories** — `audit` reads `advisories.json` from the cached registry and exits non-zero on a match; no network needed
 - ⚛️ **Atomic installs** — same-device staging + rename; no partial state ever
 - 🛡️ **Unmanaged-directory protection** — nothing gets clobbered silently
 - ⚠️ **Executable warnings** — packs shipping `scripts/` or sensitive files get flagged at install
@@ -220,10 +222,10 @@ CI validates the schema. Override locations with `SKPKG_REGISTRY_DIR`
 ```bash
 git clone https://github.com/limjonathan/skpkg && cd skpkg
 npm install
-npm test               # vitest — 89 tests, real fixture git repos
+npm test               # vitest — 96 tests, real fixture git repos
 npm run test:coverage  # 80% gate enforced
 npm run typecheck
-npm run build && node dist/cli.js --help
+npm run build && node dist/bin.js --help
 ```
 
 <details>

@@ -64,6 +64,25 @@ export async function loadRegistryFromDir(registryDir: string): Promise<Registry
   return { packs, warnings };
 }
 
+export interface Advisory {
+  pack: string;
+  version?: string;
+  reason: string;
+}
+
+const advisorySchema = z.object({
+  pack: z.string().min(1),
+  version: z.string().optional(),
+  reason: z.string().min(1)
+});
+
+export async function readAdvisories(registryDir: string): Promise<Advisory[]> {
+  const path = join(registryDir, "advisories.json");
+  if (!existsSync(path)) return [];
+  const raw = await readFile(path, "utf8");
+  return z.array(advisorySchema).parse(JSON.parse(raw));
+}
+
 export function searchIndex(entries: IndexEntry[], query: string): IndexEntry[] {
   const q = query.trim().toLowerCase();
   if (!q) return entries;

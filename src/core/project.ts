@@ -16,7 +16,7 @@ import { LOCKFILE_FILE, lockedVersion, parseLockfile, writeLockfile, type Lockfi
 import { installSkillDir, hashSkillDir, validateInstallable, validateSkillName } from "./installer.js";
 import { discoverPack, type DiscoveredPack } from "./pack.js";
 import { resolveAgentTargets } from "./agents.js";
-import { fetchPack } from "../sources/git.js";
+import { cachedPackDir, fetchPack } from "../sources/git.js";
 import { getEntry, loadRegistryFromDir, type IndexEntry } from "../registry/client.js";
 import { availableVersions } from "./versions.js";
 
@@ -41,14 +41,31 @@ interface ResolvedEntry {
 }
 
 
+export function registryUrl(): string {
+  return process.env.SKPKG_REGISTRY ?? "https://github.com/limjonathan/skpkg-registry.git";
+}
+
+export function registryCacheDir(ctx: ProjectCtx): string {
+  return join(ctx.cacheDir, "registry");
+}
+
+export async function resolveRegistryDir(ctx: ProjectCtx): Promise<string> {
+  if (ctx.registryDirOverride) return ctx.registryDirOverride;
+  const { dir } = await fetchPack({ repoUrl: registryUrl() }, registryCacheDir(ctx));
+  return dir;
+}
+
+/**
+ * Offline view of the registry: the local override, or an existing cache clone.
+ * Never touches the network, so `audit` still works with no connectivity.
+ */
+export function cachedRegistryDir(ctx: ProjectCtx): string | null {
+  if (ctx.registryDirOverride) return ctx.registryDirOverride;
+  return cachedPackDir(registryCacheDir(ctx), registryUrl());
+}
+
 export async function loadRegistry(ctx: ProjectCtx): Promise<{ packs: IndexEntry[] }> {
-  if (ctx.registryDirOverride) {
-    return loadRegistryFromDir(ctx.registryDirOverride);
-  }
-  const configUrl =
-    process.env.SKPKG_REGISTRY ?? "https://github.com/limjonathan/skpkg-registry.git";
-  const { dir } = await fetchPack({ repoUrl: configUrl }, join(ctx.cacheDir, "registry"));
-  return loadRegistryFromDir(dir);
+  return loadRegistryFromDir(await resolveRegistryDir(ctx));
 }
 
 function specToDependency(spec: string): { key: string; dep: NormalizedDependency } {

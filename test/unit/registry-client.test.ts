@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadRegistryFromDir, searchIndex } from "../../src/registry/client.js";
+import { loadRegistryFromDir, readAdvisories, searchIndex } from "../../src/registry/client.js";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,6 +45,34 @@ describe("registry index loading", () => {
     const reg = await loadRegistryFromDir(root);
     expect(reg.packs).toHaveLength(2);
     expect(reg.warnings.some((w) => w.includes("broken.json"))).toBe(true);
+  });
+});
+
+describe("readAdvisories", () => {
+  it("returns an empty list when the registry has no advisories.json", async () => {
+    const root = await makeRegistry();
+    expect(await readAdvisories(root)).toEqual([]);
+  });
+
+  it("parses pack-wide and version-specific advisories", async () => {
+    const root = await makeRegistry();
+    await writeFile(
+      join(root, "advisories.json"),
+      JSON.stringify([
+        { pack: "superpowers", reason: "abandoned" },
+        { pack: "ecc", version: "0.9.0", reason: "remote code execution" }
+      ])
+    );
+
+    const advisories = await readAdvisories(root);
+    expect(advisories).toHaveLength(2);
+    expect(advisories[1]).toMatchObject({ pack: "ecc", version: "0.9.0" });
+  });
+
+  it("rejects malformed advisories instead of silently ignoring them", async () => {
+    const root = await makeRegistry();
+    await writeFile(join(root, "advisories.json"), JSON.stringify([{ pack: "superpowers" }]));
+    await expect(readAdvisories(root)).rejects.toThrow();
   });
 });
 
